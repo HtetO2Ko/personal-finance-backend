@@ -1,5 +1,8 @@
 import bcrypt from "bcryptjs";
-import { db } from "../prisma/db.js";
+import {
+  authRepository,
+  type AuthUserRepository,
+} from "../repositories/auth.repository.js";
 import type {
   AdminRegisterInput,
   LoginInput,
@@ -43,11 +46,11 @@ export class InvalidRefreshTokenError extends Error {
 async function registerUser(
   input: RegisterInput,
   role: UserRole,
-  orm: typeof db.orm = db.orm,
+  repository: AuthUserRepository = authRepository,
 ) {
   const [existingUsername, existingPhoneNumber] = await Promise.all([
-    orm.public.User.first({ username: input.username }),
-    orm.public.User.first({ phoneNumber: input.phoneNumber }),
+    repository.findByUsername(input.username),
+    repository.findByPhoneNumber(input.phoneNumber),
   ]);
 
   if (existingUsername) {
@@ -58,7 +61,7 @@ async function registerUser(
   }
 
   const password = await bcrypt.hash(input.password, 12);
-  const user = await orm.public.User.create({
+  const user = await repository.create({
     username: input.username,
     fullName: input.fullName,
     phoneNumber: input.phoneNumber,
@@ -95,20 +98,14 @@ export function registerAdmin(
       throw new Error("Bootstrap can only create the first ROOT_ADMIN");
     }
 
-    return db.transaction(async (tx) => {
-      await tx.query(
-        tx.raw.sql`SELECT pg_advisory_xact_lock(710029, 1) IS NOT NULL AS acquired`
-          .returnsRow({ acquired: "pg/bool@1" })
-          .build(),
-      );
-
-      const existingRootAdmin = await tx.orm.public.User.first({ role: "ROOT_ADMIN" });
+    return authRepository.withBootstrapTransaction(async (repository) => {
+      const existingRootAdmin = await repository.findByRole("ROOT_ADMIN");
 
       if (existingRootAdmin) {
         throw new RootAdminBootstrapUnavailableError();
       }
 
-      return registerUser(userInput, userrole, tx.orm);
+      return registerUser(userInput, userrole, repository);
     });
   }
 
@@ -116,12 +113,10 @@ export function registerAdmin(
 }
 
 export async function login(input: LoginInput) {
-  const usernameMatch = await db.orm.public.User.first({
-    username: input.identifier,
-  });
+  const usernameMatch = await authRepository.findByUsername(input.identifier);
   const user =
     usernameMatch ??
-    (await db.orm.public.User.first({ phoneNumber: input.identifier }));
+    (await authRepository.findByPhoneNumber(input.identifier));
 
   if (!user || !(await bcrypt.compare(input.password, user.password))) {
     throw new InvalidCredentialsError();
@@ -158,7 +153,7 @@ export async function renewAccessToken(refreshToken: string) {
     throw new InvalidRefreshTokenError();
   }
 
-  const user = await db.orm.public.User.first({ id: payload.sub });
+  const user = await authRepository.findById(payload.sub);
 
   if (
     !user ||

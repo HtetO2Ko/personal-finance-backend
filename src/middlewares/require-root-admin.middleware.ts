@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { timingSafeEqual } from "node:crypto";
-import { db } from "../prisma/db.js";
+import { authRepository } from "../repositories/auth.repository.js";
 import { errorResponse } from "../utils/api-response.js";
 import { verifyAccessToken } from "../utils/jwt.util.js";
 
@@ -65,7 +65,7 @@ export async function authorizeAdminRegistration(
     return errorResponse(res, "Unauthorized", "Invalid access token", 401);
   }
 
-  const user = await db.orm.public.User.first({ id: payload.sub });
+  const user = await authRepository.findById(payload.sub);
 
   if (!user || !user.isActive || user.deletedAt) {
     return errorResponse(res, "Unauthorized", "User is inactive or no longer exists", 401);
