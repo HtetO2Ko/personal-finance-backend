@@ -4,7 +4,7 @@ import {
   registerAdminSchema,
   registerSchema,
   renewAccessTokenSchema,
-} from "../src/validators/auth.validator.js";
+} from "../../src/validators/auth.validator.js";
 
 describe("auth request schemas", () => {
   it("accepts valid client registration and rejects a short password", () => {

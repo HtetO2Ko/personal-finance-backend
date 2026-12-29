@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'8d90d6b3c32bec4f8e602377dd09e54084f59a7638744d150ad771cd79fe0bf0'>;
+  StorageHashBase<'714a100206369f401c463ee45d4a80b89022cdc31f42897599af47d53f4e015b'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'12c248ca5c3528412859837597a57a47e3af2150f3ec993b2ba5d88803347f79'>;
@@ -298,6 +298,12 @@ type FieldTypeOverrides = {
           readonly input: 'CASH' | 'BANK' | 'DIGITAL_WALLET' | 'OTHER';
         };
       };
+      readonly Category: {
+        readonly type: {
+          readonly output: 'INCOME' | 'EXPENSE' | 'SAVING';
+          readonly input: 'INCOME' | 'EXPENSE' | 'SAVING';
+        };
+      };
       readonly User: {
         readonly role: {
           readonly output: 'ROOT_ADMIN' | 'ADMIN' | 'CLIENT';
@@ -329,6 +335,12 @@ type ColumnTypeOverrides = {
       readonly type: {
         readonly output: 'CASH' | 'BANK' | 'DIGITAL_WALLET' | 'OTHER';
         readonly input: 'CASH' | 'BANK' | 'DIGITAL_WALLET' | 'OTHER';
+      };
+    };
+    readonly categories: {
+      readonly type: {
+        readonly output: 'INCOME' | 'EXPENSE' | 'SAVING';
+        readonly input: 'INCOME' | 'EXPENSE' | 'SAVING';
       };
     };
     readonly users: {
@@ -369,6 +381,18 @@ export namespace Models {
     user: public_User;
     readonly [RelationKeys]?: 'user';
   };
+  export type public_Category = {
+    createdAt: FieldOutputTypes['public']['Category']['createdAt'];
+    id: FieldOutputTypes['public']['Category']['id'];
+    isActive: FieldOutputTypes['public']['Category']['isActive'];
+    name: FieldOutputTypes['public']['Category']['name'];
+    remark: FieldOutputTypes['public']['Category']['remark'];
+    type: FieldOutputTypes['public']['Category']['type'];
+    updatedAt: FieldOutputTypes['public']['Category']['updatedAt'];
+    userId: FieldOutputTypes['public']['Category']['userId'];
+    user: public_User;
+    readonly [RelationKeys]?: 'user';
+  };
   export type public_User = {
     baseCurrency: FieldOutputTypes['public']['User']['baseCurrency'];
     createdAt: FieldOutputTypes['public']['User']['createdAt'];
@@ -382,13 +406,15 @@ export namespace Models {
     updatedAt: FieldOutputTypes['public']['User']['updatedAt'];
     username: FieldOutputTypes['public']['User']['username'];
     accounts: public_Account[];
-    readonly [RelationKeys]?: 'accounts';
+    categories: public_Category[];
+    readonly [RelationKeys]?: 'accounts' | 'categories';
   };
 }
 
 export declare const models: {
   public: {
     Account: Models.public_Account;
+    Category: Models.public_Category;
     User: Models.public_User;
   };
 };
@@ -523,6 +549,96 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly categories: {
+              columns: {
+                readonly created_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'function';
+                    readonly expression: 'gen_random_uuid()';
+                  };
+                  readonly many: false;
+                };
+                readonly is_active: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/varchar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly length: 100 };
+                  readonly many: false;
+                };
+                readonly remark: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                  readonly many: false;
+                };
+                readonly type: {
+                  readonly dataType: 'pg/enum';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly typeName: 'transaction_type' };
+                  readonly many: false;
+                };
+                readonly updated_at: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly user_id: {
+                  readonly dataType: 'pg/uuid';
+                  readonly codecId: 'pg/uuid@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['user_id', 'name', 'type'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'categories_user_id_idx_6c952402';
+                  readonly prefix: 'categories_user_id_idx';
+                  readonly columns: readonly ['user_id'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'categories';
+                    readonly columns: readonly ['user_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly users: {
               columns: {
                 readonly base_currency: {
@@ -633,6 +749,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['CASH', 'BANK', 'DIGITAL_WALLET', 'OTHER'];
             };
+            readonly TransactionType: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['INCOME', 'EXPENSE', 'SAVING'];
+            };
             readonly UserRole: {
               readonly kind: 'valueSet';
               readonly values: readonly ['ROOT_ADMIN', 'ADMIN', 'CLIENT'];
@@ -649,6 +769,7 @@ type ContractBase = Omit<
   readonly targetFamily: 'sql';
   readonly roots: {
     readonly accounts: { readonly namespace: 'public' & NamespaceId; readonly model: 'Account' };
+    readonly categories: { readonly namespace: 'public' & NamespaceId; readonly model: 'Category' };
     readonly users: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
   };
   readonly domain: {
@@ -750,6 +871,83 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly Category: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+              readonly isActive: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'sql/varchar@1';
+                  readonly typeParams: { readonly length: 100 };
+                };
+              };
+              readonly remark: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly type: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'transaction_type' };
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'categories';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'created_at' };
+                readonly id: { readonly column: 'id' };
+                readonly isActive: { readonly column: 'is_active' };
+                readonly name: { readonly column: 'name' };
+                readonly remark: { readonly column: 'remark' };
+                readonly type: { readonly column: 'type' };
+                readonly updatedAt: { readonly column: 'updated_at' };
+                readonly userId: { readonly column: 'user_id' };
+              };
+            };
+          };
           readonly User: {
             readonly fields: {
               readonly baseCurrency: {
@@ -838,6 +1036,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'Account';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
+              readonly categories: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Category';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
