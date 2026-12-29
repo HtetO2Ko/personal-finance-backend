@@ -9,6 +9,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "db:init": "prisma db init",
     "db:migrate:plan": "prisma migration plan",
     "db:migrate": "prisma db migrate",
@@ -41,6 +42,7 @@
     "@types/pg": "^8.23.1",
     "prisma": "^8.0.1",
     "tsx": "^4.23.16",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

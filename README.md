@@ -65,6 +65,7 @@ The server listens at `http://localhost:5050` by default. Check
 | `npm run build` | Compile TypeScript into `dist/` |
 | `npm start` | Run the compiled server |
 | `npm run typecheck` | Typecheck without generating build output |
+| `npm test` | Run unit and HTTP integration tests (persistence is mocked) |
 | `npm run db:migrate` | Apply planned Prisma migrations |
 | `npm run db:migrate:plan -- --name <name>` | Plan a migration |
 | `npm run contract:emit` | Regenerate Prisma contract JSON and TypeScript types |
