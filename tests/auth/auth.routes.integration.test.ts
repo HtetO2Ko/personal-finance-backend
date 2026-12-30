@@ -20,6 +20,19 @@ describe("auth HTTP routes", () => {
 
     expect(response.status).toBe(200);
     expect(body).toMatchObject({ success: true });
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("rejects request bodies larger than the configured limit", async () => {
+    const response = await fetch(apiUrl("/api/auth/register"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ payload: "x".repeat(1024 * 1024) }),
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(413);
+    expect(body.error).toBe("Payload exceeds the 1mb limit");
   });
 
   it("registers clients and supports login by phone number and access-token renewal", async () => {
