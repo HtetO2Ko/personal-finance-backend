@@ -1,0 +1,260 @@
+import {
+  describe,
+  expect,
+  it,
+} from "vitest";
+import {
+  apiUrl,
+  generateAccessToken,
+  persistence,
+  post,
+  useHttpTestSetup,
+} from "../helpers/http-test-setup.js";
+
+describe("transaction HTTP routes", () => {
+  useHttpTestSetup();
+
+  it("creates, updates, and soft-deletes transactions for the authenticated user", async () => {
+    const userId = "transaction-owner";
+    const accountId = "11111111-1111-4111-8111-111111111111";
+    const categoryId = "22222222-2222-4222-8222-222222222222";
+    persistence.users.push({
+      id: userId,
+      role: "CLIENT",
+      isActive: true,
+      deletedAt: null,
+    });
+    persistence.accounts.push({
+      id: accountId,
+      userId,
+      name: "Checking",
+      type: "BANK",
+      isActive: true,
+    });
+    persistence.categories.push({
+      id: categoryId,
+      userId,
+      name: "Groceries",
+      type: "EXPENSE",
+      isActive: true,
+    });
+    const headers = {
+      authorization: `Bearer ${generateAccessToken(userId, "CLIENT")}`,
+    };
+
+    const created = await post("/api/transactions", {
+      accountId,
+      categoryId,
+      title: "Market",
+      amount: "25.50",
+      transactionDate: "2026-12-29T16:00:00.000Z",
+      remark: "Weekly groceries",
+      userId: "attacker-selected-user",
+    }, headers);
+
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({
+      userId,
+      accountId,
+      categoryId,
+      title: "Market",
+      amount: "25.5",
+    });
+    expect(created.body.data).not.toHaveProperty("type");
+
+    const transactionId = String(created.body.data?.["id"]);
+    const listResponse = await fetch(apiUrl("/api/transactions"), { headers });
+    expect(listResponse.status).toBe(200);
+    expect((await listResponse.json()).data.transactions).toHaveLength(1);
+    expect((await fetch(apiUrl(`/api/transactions/${transactionId}`), { headers })).status).toBe(404);
+    const updated = await fetch(apiUrl(`/api/transactions/${transactionId}`), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ title: "Updated market" }),
+    });
+    expect(updated.status).toBe(200);
+    expect((await updated.json()).data.title).toBe("Updated market");
+
+    const deleted = await fetch(apiUrl(`/api/transactions/${transactionId}`), {
+      method: "DELETE",
+      headers,
+    });
+    expect(deleted.status).toBe(200);
+    expect((await deleted.json()).data.deletedAt).toBeTruthy();
+
+    const deletedAgain = await fetch(apiUrl(`/api/transactions/${transactionId}`), {
+      method: "DELETE",
+      headers,
+    });
+    expect(deletedAgain.status).toBe(404);
+  });
+
+  it("requires auth and rejects invalid ownership, saving categories, and amounts", async () => {
+    expect((await fetch(apiUrl("/api/transactions"))).status).toBe(401);
+
+    const userId = "transaction-user";
+    const accountId = "33333333-3333-4333-8333-333333333333";
+    const validAccountId = "55555555-5555-4555-8555-555555555555";
+    const categoryId = "44444444-4444-4444-8444-444444444444";
+    persistence.users.push({
+      id: userId,
+      role: "CLIENT",
+      isActive: true,
+      deletedAt: null,
+    });
+    persistence.accounts.push({
+      id: accountId,
+      userId: "another-user",
+      name: "Private",
+      type: "BANK",
+      isActive: true,
+    });
+    persistence.accounts.push({
+      id: validAccountId,
+      userId,
+      name: "Checking",
+      type: "BANK",
+      isActive: true,
+    });
+    persistence.categories.push({
+      id: categoryId,
+      userId,
+      name: "Salary",
+      type: "INCOME",
+      isActive: true,
+    });
+    const headers = {
+      authorization: `Bearer ${generateAccessToken(userId, "CLIENT")}`,
+    };
+    const input = {
+      accountId,
+      categoryId,
+      amount: "12.00",
+      transactionDate: "2026-12-29T16:00:00.000Z",
+    };
+
+    expect((await post("/api/transactions", input, headers)).status).toBe(400);
+    expect((await post("/api/transactions", {
+      ...input,
+      accountId: validAccountId,
+      savingsGoalId: "66666666-6666-4666-8666-666666666666",
+    }, headers)).status).toBe(400);
+    expect((await post("/api/transactions", {
+      ...input,
+      accountId: "not-a-uuid",
+    }, headers)).status).toBe(400);
+    expect((await post("/api/transactions", {
+      ...input,
+      amount: "12.345",
+    }, headers)).status).toBe(400);
+    expect((await post("/api/transactions", {
+      ...input,
+      accountId: validAccountId,
+      savingsGoalId: "66666666-6666-4666-8666-666666666666",
+    }, headers)).status).toBe(400);
+  });
+
+  it("filters the authenticated user's transactions by date, title, category, and type", async () => {
+    const userId = "transaction-filter-user";
+    const categoryId = "77777777-7777-4777-8777-777777777777";
+    const incomeCategoryId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const savingsCategoryId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    persistence.users.push({
+      id: userId,
+      role: "CLIENT",
+      isActive: true,
+      deletedAt: null,
+    });
+    persistence.categories.push(
+      { id: categoryId, userId, name: "Expenses", type: "EXPENSE" },
+      { id: incomeCategoryId, userId, name: "Income", type: "INCOME" },
+      { id: savingsCategoryId, userId, name: "Savings", type: "SAVING" },
+    );
+    const transaction = (
+      id: string,
+      overrides: Record<string, unknown> = {},
+    ) => ({
+      id,
+      userId,
+      accountId: "88888888-8888-4888-8888-888888888888",
+      categoryId,
+      title: "Weekend Market",
+      amount: "10.00",
+      transactionDate: new Date("2026-12-31T23:59:59.999Z"),
+      deletedAt: null,
+      createdAt: new Date("2026-12-31T23:59:59.999Z"),
+      updatedAt: new Date("2026-12-31T23:59:59.999Z"),
+      ...overrides,
+    });
+    persistence.transactions.push(
+      transaction("transaction-match-1"),
+      transaction("transaction-match-2", {
+        title: "Market supplies",
+        transactionDate: new Date("2026-12-31T12:00:00.000Z"),
+      }),
+      transaction("transaction-wrong-title", { title: "Utilities" }),
+      transaction("transaction-wrong-category", {
+        categoryId: "99999999-9999-4999-8999-999999999999",
+      }),
+      transaction("transaction-wrong-type", { categoryId: incomeCategoryId }),
+      transaction("transaction-saving", {
+        categoryId: savingsCategoryId,
+        title: "Monthly reserve",
+      }),
+      transaction("transaction-next-day", {
+        transactionDate: new Date("2027-01-01T00:00:00.000Z"),
+      }),
+      transaction("transaction-deleted", { deletedAt: new Date() }),
+      transaction("transaction-other-user", { userId: "another-user" }),
+    );
+    const headers = {
+      authorization: `Bearer ${generateAccessToken(userId, "CLIENT")}`,
+    };
+
+    const response = await fetch(apiUrl(
+      `/api/transactions?startDate=2026-12-31&endDate=2026-12-31&title=market&categoryId=${categoryId}&type=EXPENSE&page=1&limit=1`,
+    ), { headers });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.transactions).toHaveLength(1);
+    expect(body.data.pagination).toMatchObject({
+      page: 1,
+      limit: 1,
+      totalItems: 2,
+      totalPages: 2,
+      hasNextPage: true,
+    });
+
+    const savingsResponse = await fetch(apiUrl("/api/transactions?type=SAVING"), { headers });
+    const savingsBody = await savingsResponse.json();
+    expect(savingsResponse.status).toBe(200);
+    expect(savingsBody.data.transactions).toHaveLength(1);
+    expect(savingsBody.data.transactions[0].categoryId).toBe(savingsCategoryId);
+
+    const incomeResponse = await fetch(apiUrl("/api/transactions?type=INCOME"), { headers });
+    const incomeBody = await incomeResponse.json();
+    expect(incomeResponse.status).toBe(200);
+    expect(incomeBody.data.transactions).toHaveLength(1);
+    expect(incomeBody.data.transactions[0].categoryId).toBe(incomeCategoryId);
+  });
+
+  it("rejects invalid transaction filter parameters", async () => {
+    const userId = "transaction-filter-validation";
+    persistence.users.push({
+      id: userId,
+      role: "CLIENT",
+      isActive: true,
+      deletedAt: null,
+    });
+    const headers = {
+      authorization: `Bearer ${generateAccessToken(userId, "CLIENT")}`,
+    };
+
+    expect((await fetch(apiUrl("/api/transactions?type=TRANSFER"), { headers })).status).toBe(400);
+    expect((await fetch(apiUrl(
+      "/api/transactions?startDate=2026-12-31&endDate=2026-12-30",
+    ), { headers })).status).toBe(400);
+    expect((await fetch(apiUrl("/api/transactions?categoryId=invalid"), { headers })).status).toBe(400);
+  });
+});
