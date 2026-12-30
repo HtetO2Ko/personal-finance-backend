@@ -2,7 +2,7 @@
 
 capabilities {
   +postgresDriver
-  db.returning
+  +postgres15
 }
 
 native_enum UserRole {
@@ -65,6 +65,7 @@ model Account {
 
   currency       String(storage: char, length: 3) @default("MMK")
   openingBalance Decimal(precision: 18, scale: 2) @default(0) @map("opening_balance")
+  currentBalance Decimal(precision: 18, scale: 2) @map("current_balance")
 
   description    String?
 

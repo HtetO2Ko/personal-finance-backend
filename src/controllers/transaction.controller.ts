@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import {
   createTransaction,
   deleteTransaction,
+  InsufficientAccountBalanceError,
   InvalidTransactionReferenceError,
   listTransactions,
   updateTransaction,
@@ -40,6 +41,15 @@ function invalidReferenceResponse(res: Response) {
   );
 }
 
+function insufficientBalanceResponse(res: Response) {
+  return errorResponse(
+    res,
+    "Insufficient account balance",
+    "The account balance is not enough for this transaction",
+    409,
+  );
+}
+
 export async function list(req: Request, res: Response, next: NextFunction) {
   const parsedQuery = listTransactionsSchema.safeParse(req.query);
   if (!parsedQuery.success) {
@@ -64,6 +74,9 @@ export async function create(req: Request, res: Response, next: NextFunction) {
     const transaction = await createTransaction(req.auth!.userId, parsedBody.data);
     return successResponse(res, "Transaction created successfully", transaction, 201);
   } catch (error) {
+    if (error instanceof InsufficientAccountBalanceError) {
+      return insufficientBalanceResponse(res);
+    }
     if (error instanceof InvalidTransactionReferenceError) {
       return invalidReferenceResponse(res);
     }
@@ -92,6 +105,9 @@ export async function update(req: Request, res: Response, next: NextFunction) {
 
     return successResponse(res, "Transaction updated successfully", transaction);
   } catch (error) {
+    if (error instanceof InsufficientAccountBalanceError) {
+      return insufficientBalanceResponse(res);
+    }
     if (error instanceof InvalidTransactionReferenceError) {
       return invalidReferenceResponse(res);
     }

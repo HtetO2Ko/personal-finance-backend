@@ -40,6 +40,7 @@ describe("account HTTP routes", () => {
     expect(checking.status).toBe(201);
     expect(checking.body.data?.["userId"]).toBe("account-owner");
     expect(checking.body.data?.["currency"]).toBe("USD");
+    expect(checking.body.data?.["currentBalance"]).toBe("1200.5");
     expect(savings.status).toBe(201);
 
     await persistence.accountModel.create({
@@ -75,6 +76,40 @@ describe("account HTTP routes", () => {
     });
     expect(updated.status).toBe(200);
     expect((await updated.json()).data.name).toBe("Updated Checking");
+
+    const balanceAccountId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const categoryId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    persistence.accounts.push({
+      id: balanceAccountId,
+      userId: "account-owner",
+      name: "Balance test account",
+      openingBalance: "1200.50",
+      currentBalance: "1200.50",
+      isActive: true,
+    });
+    persistence.categories.push({
+      id: categoryId,
+      userId: "account-owner",
+      name: "Groceries",
+      type: "EXPENSE",
+    });
+    const transaction = await post("/api/transactions", {
+      accountId: balanceAccountId,
+      categoryId,
+      amount: "200.00",
+      transactionDate: "2026-12-29T16:00:00.000Z",
+    }, headers);
+    expect(transaction.status).toBe(201);
+    expect(String(persistence.accounts.find((account) => account["id"] === balanceAccountId)?.["currentBalance"]))
+      .toBe("1000.5");
+
+    const balanceUpdated = await fetch(apiUrl(`/api/accounts/${balanceAccountId}`), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ openingBalance: "1300.50" }),
+    });
+    expect(balanceUpdated.status).toBe(200);
+    expect((await balanceUpdated.json()).data.currentBalance).toBe("1100.5");
 
     expect((await fetch(apiUrl(`/api/accounts/${accountId}`), {
       method: "DELETE",

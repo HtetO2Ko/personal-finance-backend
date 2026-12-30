@@ -125,6 +125,8 @@ const persistence = vi.hoisted(() => {
         where: vi.fn((filter: MockFilter) =>
           createCollection(matchingRows.filter((row) => matchesFilter(row, filter)))
         ),
+        first: vi.fn(async () => matchingRows[0] ?? null),
+        forUpdate: vi.fn(() => collection),
         orderBy: vi.fn((sorters: Array<(model: MockPredicate) => MockOrder>) => {
           order = sorters.map((sorter) => sorter(createPredicate({})));
           return collection;
@@ -183,6 +185,7 @@ const persistence = vi.hoisted(() => {
   const accountModel = createModel(accounts, "account", (input, index) => ({
     currency: input["currency"] ?? "MMK",
     openingBalance: input["openingBalance"] ?? 0,
+    currentBalance: input["currentBalance"] ?? input["openingBalance"] ?? 0,
     isActive: true,
     createdAt: new Date(Date.now() + index),
     updatedAt: new Date(),

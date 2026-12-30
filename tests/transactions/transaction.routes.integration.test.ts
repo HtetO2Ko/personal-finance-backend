@@ -30,6 +30,8 @@ describe("transaction HTTP routes", () => {
       name: "Checking",
       type: "BANK",
       isActive: true,
+      openingBalance: "100.00",
+      currentBalance: "100.00",
     });
     persistence.categories.push({
       id: categoryId,
@@ -87,6 +89,164 @@ describe("transaction HTTP routes", () => {
       headers,
     });
     expect(deletedAgain.status).toBe(404);
+  });
+
+  it("keeps account balances in sync when transactions are created, changed, moved, and deleted", async () => {
+    const userId = "transaction-balance-user";
+    const firstAccountId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const secondAccountId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const incomeCategoryId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const expenseCategoryId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const savingsCategoryId = "99999999-9999-4999-8999-999999999999";
+    persistence.users.push({
+      id: userId,
+      role: "CLIENT",
+      isActive: true,
+      deletedAt: null,
+    });
+    persistence.accounts.push(
+      {
+        id: firstAccountId,
+        userId,
+        openingBalance: "100.00",
+        currentBalance: "100.00",
+        isActive: true,
+      },
+      {
+        id: secondAccountId,
+        userId,
+        openingBalance: "50.00",
+        currentBalance: "50.00",
+        isActive: true,
+      },
+    );
+    persistence.categories.push(
+      { id: incomeCategoryId, userId, name: "Income", type: "INCOME" },
+      { id: expenseCategoryId, userId, name: "Expense", type: "EXPENSE" },
+      { id: savingsCategoryId, userId, name: "Savings", type: "SAVING" },
+    );
+    const headers = {
+      authorization: `Bearer ${generateAccessToken(userId, "CLIENT")}`,
+    };
+    const create = async (categoryId: string, amount: string, accountId = firstAccountId) => {
+      const response = await post("/api/transactions", {
+        accountId,
+        categoryId,
+        amount,
+        transactionDate: "2026-12-29T16:00:00.000Z",
+      }, headers);
+      expect(response.status).toBe(201);
+      return String(response.body.data?.["id"]);
+    };
+    const balance = (accountId: string) =>
+      String(persistence.accounts.find((account) => account["id"] === accountId)?.["currentBalance"]);
+
+    const incomeId = await create(incomeCategoryId, "30.00");
+    const expenseId = await create(expenseCategoryId, "12.00");
+    const savingsId = await create(savingsCategoryId, "5.00");
+    expect(balance(firstAccountId)).toBe("113");
+
+    const changedIncome = await fetch(apiUrl(`/api/transactions/${incomeId}`), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ categoryId: expenseCategoryId, amount: "20.00" }),
+    });
+    expect(changedIncome.status).toBe(200);
+    expect(balance(firstAccountId)).toBe("63");
+
+    const movedIncome = await fetch(apiUrl(`/api/transactions/${incomeId}`), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({
+        accountId: secondAccountId,
+        categoryId: incomeCategoryId,
+        amount: "25.00",
+      }),
+    });
+    expect(movedIncome.status).toBe(200);
+    expect(balance(firstAccountId)).toBe("83");
+    expect(balance(secondAccountId)).toBe("75");
+
+    const deletedMovedIncome = await fetch(apiUrl(`/api/transactions/${incomeId}`), {
+      method: "DELETE",
+      headers,
+    });
+    expect(deletedMovedIncome.status).toBe(200);
+    expect(balance(secondAccountId)).toBe("50");
+
+    expect((await fetch(apiUrl(`/api/transactions/${expenseId}`), {
+      method: "DELETE",
+      headers,
+    })).status).toBe(200);
+    expect((await fetch(apiUrl(`/api/transactions/${savingsId}`), {
+      method: "DELETE",
+      headers,
+    })).status).toBe(200);
+    expect(balance(firstAccountId)).toBe("100");
+  });
+
+  it("rejects expenses that exceed the available account balance", async () => {
+    const userId = "transaction-insufficient-balance-user";
+    const fundedAccountId = "aaaaaaaa-1111-4111-8111-111111111111";
+    const emptyAccountId = "bbbbbbbb-2222-4222-8222-222222222222";
+    const expenseCategoryId = "cccccccc-3333-4333-8333-333333333333";
+    persistence.users.push({
+      id: userId,
+      role: "CLIENT",
+      isActive: true,
+      deletedAt: null,
+    });
+    persistence.accounts.push(
+      {
+        id: fundedAccountId,
+        userId,
+        openingBalance: "100.00",
+        currentBalance: "100.00",
+        isActive: true,
+      },
+      {
+        id: emptyAccountId,
+        userId,
+        openingBalance: "0.00",
+        currentBalance: "0.00",
+        isActive: true,
+      },
+    );
+    persistence.categories.push({
+      id: expenseCategoryId,
+      userId,
+      name: "Food",
+      type: "EXPENSE",
+    });
+    const headers = {
+      authorization: `Bearer ${generateAccessToken(userId, "CLIENT")}`,
+    };
+    const createExpense = (accountId: string, amount: string) =>
+      post("/api/transactions", {
+        accountId,
+        categoryId: expenseCategoryId,
+        amount,
+        transactionDate: "2026-12-29T16:00:00.000Z",
+      }, headers);
+
+    expect((await createExpense(fundedAccountId, "100.01")).status).toBe(409);
+    expect((await createExpense(emptyAccountId, "0.01")).status).toBe(409);
+    expect(String(persistence.accounts[0]?.["currentBalance"])).toBe("100.00");
+    expect(String(persistence.accounts[1]?.["currentBalance"])).toBe("0.00");
+
+    const created = await createExpense(fundedAccountId, "80.00");
+    expect(created.status).toBe(201);
+    expect(String(persistence.accounts[0]?.["currentBalance"])).toBe("20");
+
+    const transactionId = String(created.body.data?.["id"]);
+    const overdrawnUpdate = await fetch(apiUrl(`/api/transactions/${transactionId}`), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ amount: "101.00" }),
+    });
+    expect(overdrawnUpdate.status).toBe(409);
+    expect(String(persistence.accounts[0]?.["currentBalance"])).toBe("20");
+    expect(String(persistence.transactions[0]?.["amount"])).toBe("80");
   });
 
   it("requires auth and rejects invalid ownership, saving categories, and amounts", async () => {
@@ -151,6 +311,11 @@ describe("transaction HTTP routes", () => {
       ...input,
       accountId: validAccountId,
       savingsGoalId: "66666666-6666-4666-8666-666666666666",
+    }, headers)).status).toBe(400);
+    expect((await post("/api/transactions", {
+      ...input,
+      accountId: validAccountId,
+      amount: "-12.00",
     }, headers)).status).toBe(400);
   });
 

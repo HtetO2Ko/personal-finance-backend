@@ -1,0 +1,163 @@
+[
+  {
+    "id": "column.public.accounts.current_balance",
+    "label": "Add column \"current_balance\" to \"accounts\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "current_balance",
+        "table": "accounts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"current_balance\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "accounts",
+          "current_balance"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"current_balance\" on \"accounts\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"current_balance\"",
+        "sql": "ALTER TABLE \"public\".\"accounts\" ADD COLUMN \"current_balance\" numeric(18,2)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"current_balance\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "accounts",
+          "current_balance"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"current_balance\" on \"accounts\""
+        }
+      },
+      {
+        "description": "verify column \"current_balance\" has type \"numeric(18,2)\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "accounts",
+          "current_balance",
+          "numeric(18,2)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-accounts-current_balance",
+    "label": "Data transform: backfill-accounts-current_balance",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "current_balance",
+        "table": "accounts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-accounts-current_balance has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"accounts\" WHERE \"accounts\".\"current_balance\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-accounts-current_balance",
+        "sql": "UPDATE \"public\".\"accounts\" SET \"current_balance\" = \"accounts\".\"opening_balance\" WHERE \"accounts\".\"current_balance\" IS NULL",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-accounts-current_balance resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"accounts\" WHERE \"accounts\".\"current_balance\" IS NULL LIMIT 1) AS ok",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "accounts",
+            "column": "current_balance",
+            "reason": "backfillMissedRows"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.accounts.current_balance",
+    "label": "Set NOT NULL on \"accounts\".\"current_balance\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "current_balance",
+        "table": "accounts"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"current_balance\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "accounts",
+          "current_balance"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"current_balance\" on \"accounts\""
+        }
+      },
+      {
+        "description": "ensure no NULL values in \"current_balance\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"accounts\" WHERE \"current_balance\" IS NULL) AS \"result\"",
+        "params": [],
+        "meta": {
+          "requiredColumn": {
+            "table": "accounts",
+            "column": "current_balance",
+            "reason": "nullValues"
+          }
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"current_balance\"",
+        "sql": "ALTER TABLE \"public\".\"accounts\" ALTER COLUMN \"current_balance\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"current_balance\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "accounts",
+          "current_balance",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

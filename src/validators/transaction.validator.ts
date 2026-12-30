@@ -17,6 +17,9 @@ const amountSchema = z.union([
       amount.abs().isLessThan("1e16");
   },
   "amount must be within the supported range and have at most 2 decimal places",
+).refine(
+  (amount) => amount.isGreaterThan(0),
+  "amount must be greater than zero",
 );
 
 const transactionFields = {

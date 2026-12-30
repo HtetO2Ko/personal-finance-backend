@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "targetFamily": "sql",
   "target": "postgres",
-  "profileHash": "12c248ca5c3528412859837597a57a47e3af2150f3ec993b2ba5d88803347f79",
+  "profileHash": "920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7",
   "roots": {
     "accounts": {
       "model": "Account",
@@ -44,6 +44,17 @@
                   "kind": "scalar",
                   "typeParams": {
                     "length": 3
+                  }
+                }
+              },
+              "currentBalance": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric-bignumber@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 18,
+                    "scale": 2
                   }
                 }
               },
@@ -157,6 +168,9 @@
                 },
                 "currency": {
                   "column": "currency"
+                },
+                "currentBalance": {
+                  "column": "current_balance"
                 },
                 "description": {
                   "column": "description"
@@ -780,6 +794,15 @@
                     "length": 3
                   }
                 },
+                "current_balance": {
+                  "codecId": "pg/numeric-bignumber@1",
+                  "dataType": "pg/numeric",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 18,
+                    "scale": 2
+                  }
+                },
                 "description": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1395,11 +1418,32 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "358bf79d8b2b1ea36f1a047a4051055b095b919213e1a5bf3048edb53cf590d7"
+    "storageHash": "a3388140249563cbcf4abbdca46469ac5a6ce4d4c4b8c853ae0289cee663fa83"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",
-    "db.returning"
+    "db.checkConstraint",
+    "db.defaultInInsert",
+    "db.distinctOn",
+    "db.forKeyShare",
+    "db.forNoKeyUpdate",
+    "db.forShare",
+    "db.forUpdate",
+    "db.fullJoin",
+    "db.indexNullsOrder",
+    "db.insertOnConflictSkip",
+    "db.insertOnConflictTarget",
+    "db.insertOnConflictWithoutTarget",
+    "db.jsonAgg",
+    "db.jsonAggWithoutTruncation",
+    "db.lateral",
+    "db.lockNowait",
+    "db.lockOf",
+    "db.lockSkipLocked",
+    "db.outerReferencesInDerivedTables",
+    "db.returning",
+    "db.rightJoin",
+    "db.scalarList"
   ],
   "extensions": {},
   "meta": {},

@@ -18,10 +18,10 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'358bf79d8b2b1ea36f1a047a4051055b095b919213e1a5bf3048edb53cf590d7'>;
+  StorageHashBase<'a3388140249563cbcf4abbdca46469ac5a6ce4d4c4b8c853ae0289cee663fa83'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
-  ProfileHashBase<'12c248ca5c3528412859837597a57a47e3af2150f3ec993b2ba5d88803347f79'>;
+  ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
 
 export type CodecTypes = PgTypes;
 export type LaneCodecTypes = CodecTypes;
@@ -370,6 +370,7 @@ export namespace Models {
   export type public_Account = {
     createdAt: FieldOutputTypes['public']['Account']['createdAt'];
     currency: FieldOutputTypes['public']['Account']['currency'];
+    currentBalance: FieldOutputTypes['public']['Account']['currentBalance'];
     description: FieldOutputTypes['public']['Account']['description'];
     id: FieldOutputTypes['public']['Account']['id'];
     isActive: FieldOutputTypes['public']['Account']['isActive'];
@@ -478,6 +479,13 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'sql/char@1', 'MMK'>;
                   };
                   readonly typeParams: { readonly length: 3 };
+                  readonly many: false;
+                };
+                readonly current_balance: {
+                  readonly dataType: 'pg/numeric';
+                  readonly codecId: 'pg/numeric-bignumber@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 18; readonly scale: 2 };
                   readonly many: false;
                 };
                 readonly description: {
@@ -980,6 +988,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly length: 3 };
                 };
               };
+              readonly currentBalance: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/numeric-bignumber@1';
+                  readonly typeParams: { readonly precision: 18; readonly scale: 2 };
+                };
+              };
               readonly description: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -1057,6 +1073,7 @@ type ContractBase = Omit<
               readonly fields: {
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly currency: { readonly column: 'currency' };
+                readonly currentBalance: { readonly column: 'current_balance' };
                 readonly description: { readonly column: 'description' };
                 readonly id: { readonly column: 'id' };
                 readonly isActive: { readonly column: 'is_active' };
@@ -1425,7 +1442,31 @@ type ContractBase = Omit<
       };
     };
   };
-  readonly requiredCapabilities: readonly ('conn.interactiveTransactions' | 'db.returning')[];
+  readonly requiredCapabilities: readonly (
+    | 'conn.interactiveTransactions'
+    | 'db.checkConstraint'
+    | 'db.defaultInInsert'
+    | 'db.distinctOn'
+    | 'db.forKeyShare'
+    | 'db.forNoKeyUpdate'
+    | 'db.forShare'
+    | 'db.forUpdate'
+    | 'db.fullJoin'
+    | 'db.indexNullsOrder'
+    | 'db.insertOnConflictSkip'
+    | 'db.insertOnConflictTarget'
+    | 'db.insertOnConflictWithoutTarget'
+    | 'db.jsonAgg'
+    | 'db.jsonAggWithoutTruncation'
+    | 'db.lateral'
+    | 'db.lockNowait'
+    | 'db.lockOf'
+    | 'db.lockSkipLocked'
+    | 'db.outerReferencesInDerivedTables'
+    | 'db.returning'
+    | 'db.rightJoin'
+    | 'db.scalarList'
+  )[];
   readonly extensions: {};
   readonly meta: {};
   readonly profileHash: ProfileHash;

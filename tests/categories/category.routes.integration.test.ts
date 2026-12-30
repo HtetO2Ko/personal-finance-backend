@@ -104,4 +104,46 @@ describe("category HTTP routes", () => {
     }, headers);
     expect(invalidCategory.status).toBe(400);
   });
+
+  it("prevents changing a category type while active transactions reference it", async () => {
+    const userId = "category-type-owner";
+    const categoryId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    persistence.users.push({
+      id: userId,
+      role: "CLIENT",
+      isActive: true,
+      deletedAt: null,
+    });
+    persistence.categories.push({
+      id: categoryId,
+      userId,
+      name: "Food",
+      type: "EXPENSE",
+    });
+    persistence.transactions.push({
+      id: "category-type-transaction",
+      userId,
+      categoryId,
+      deletedAt: null,
+    });
+    const headers = {
+      authorization: `Bearer ${generateAccessToken(userId, "CLIENT")}`,
+    };
+
+    const conflict = await fetch(apiUrl(`/api/categories/${categoryId}`), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ type: "INCOME" }),
+    });
+    expect(conflict.status).toBe(409);
+
+    persistence.transactions[0]!["deletedAt"] = new Date();
+    const updated = await fetch(apiUrl(`/api/categories/${categoryId}`), {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ type: "INCOME" }),
+    });
+    expect(updated.status).toBe(200);
+    expect((await updated.json()).data.type).toBe("INCOME");
+  });
 });

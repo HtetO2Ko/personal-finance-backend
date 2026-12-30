@@ -1,4 +1,9 @@
-import { accountRepository } from "../repositories/account.repository.js";
+import BigNumber from "bignumber.js";
+import { db } from "../prisma/db.js";
+import {
+  accountRepository,
+  createAccountRepository,
+} from "../repositories/account.repository.js";
 import type {
   AccountCreateData,
   AccountUpdateData,
@@ -34,7 +39,27 @@ export function updateAccount(
   accountId: string,
   input: AccountUpdateData,
 ) {
-  return accountRepository.updateById(userId, accountId, input);
+  const openingBalance = input.openingBalance;
+  if (openingBalance === undefined) {
+    return accountRepository.updateById(userId, accountId, input);
+  }
+
+  return db.transaction(async (tx) => {
+    const repository = createAccountRepository(tx.orm);
+    const account = await repository.findByIdForUpdate(userId, accountId);
+    if (!account) return null;
+
+    const openingBalanceDelta = openingBalance.minus(
+      new BigNumber(account.openingBalance.toString()),
+    );
+    const currentBalance = new BigNumber(account.currentBalance.toString())
+      .plus(openingBalanceDelta);
+
+    return repository.updateById(userId, accountId, {
+      ...input,
+      currentBalance,
+    });
+  });
 }
 
 export function deleteAccount(userId: string, accountId: string) {

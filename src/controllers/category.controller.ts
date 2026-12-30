@@ -5,6 +5,7 @@ import {
   updateCategorySchema,
 } from "../validators/category.validator.js";
 import {
+  CategoryTypeInUseError,
   createCategory,
   deleteCategory,
   getCategory,
@@ -117,6 +118,14 @@ export async function update(req: Request, res: Response, next: NextFunction) {
 
     return successResponse(res, "Category updated successfully", category);
   } catch (error) {
+    if (error instanceof CategoryTypeInUseError) {
+      return errorResponse(
+        res,
+        "Category type is in use",
+        "A category's type cannot change while active transactions reference it",
+        409,
+      );
+    }
     if (SqlQueryError.is(error) && error.sqlState === "23505") {
       return duplicateCategoryResponse(res);
     }
